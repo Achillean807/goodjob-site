@@ -530,22 +530,30 @@
       .faq { background: var(--bg-card); }
       .faq-list { max-width: 680px; margin: 0 auto; }
       .faq-item { border-bottom: 1px solid var(--line); padding: 20px 0; }
+      /* 原生 <details>/<summary>：鍵盤 Enter／Space 可開合（accordion 指南） */
       .faq-q {
         font-family: 'Noto Serif TC', serif;
         font-weight: 700; font-size: 1rem; cursor: pointer;
         display: flex; justify-content: space-between; align-items: center; gap: 16px;
+        list-style: none;
       }
+      .faq-q::-webkit-details-marker { display: none; }
       .faq-q::after {
         content: '+'; font-family: 'Playfair Display', serif;
         font-size: 1.6rem; color: var(--accent); transition: transform 0.3s;
         flex-shrink: 0;
       }
-      .faq-item.open .faq-q::after { transform: rotate(45deg); }
-      .faq-a {
-        max-height: 0; overflow: hidden; transition: max-height 0.4s ease, padding 0.4s;
-        font-size: 0.9rem; color: var(--muted);
+      .faq-item[open] .faq-q::after { transform: rotate(45deg); }
+      .faq-a { padding-top: 14px; font-size: 0.9rem; color: var(--muted); }
+      /* 展開滑動：漸進增強，不支援 interpolate-size 的瀏覽器直接開合 */
+      .faq-item::details-content { interpolate-size: allow-keywords; overflow: clip; contain: layout; }
+      .faq-item:not([open])::details-content { block-size: 0; }
+      @media (prefers-reduced-motion: no-preference) {
+        .faq-item::details-content {
+          transition: block-size 0.4s ease, content-visibility 0.4s;
+          transition-behavior: allow-discrete;
+        }
       }
-      .faq-item.open .faq-a { max-height: 200px; padding-top: 14px; }
 
       /* ── CTA ── */
       .cta-final {
@@ -1038,26 +1046,26 @@
           <h2 class="section-title">常見問題</h2>
         </div>
         <div class="faq-list reveal">
-          <div class="faq-item">
-            <div class="faq-q">賓客需要下載 App 嗎？</div>
+          <details class="faq-item">
+            <summary class="faq-q">賓客需要下載 App 嗎？</summary>
             <div class="faq-a">不需要。分類帽是網頁應用，掃描 QR Code 就能直接在手機瀏覽器中使用，iPhone 和 Android 都支援。</div>
-          </div>
-          <div class="faq-item">
-            <div class="faq-q">我要怎麼管理賓客名單？</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-q">我要怎麼管理賓客名單？</summary>
             <div class="faq-a">透過 Google 試算表管理。你只需要在試算表中填入賓客姓名、桌號、座位，系統會即時同步。完全不需要技術背景。</div>
-          </div>
-          <div class="faq-item">
-            <div class="faq-q">可以改成其他主題嗎？</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-q">可以改成其他主題嗎？</summary>
             <div class="faq-a">完整方案支援客製化主題。可以將學院名稱替換為你想要的分組名（例如：新郎隊 / 新娘隊、星座分組等），搭配專屬視覺設計。</div>
-          </div>
-          <div class="faq-item">
-            <div class="faq-q">活動當天如果網路不穩怎麼辦？</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-q">活動當天如果網路不穩怎麼辦？</summary>
             <div class="faq-a">我們會附贈一張座位圖大圖輸出，賓客也可以使用傳統方式詢問總召自己的桌次。</div>
-          </div>
-          <div class="faq-item">
-            <div class="faq-q">活動結束後資料會怎樣？</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-q">活動結束後資料會怎樣？</summary>
             <div class="faq-a">每場活動使用獨立系統，活動結束後即下線。你的賓客資料不會與任何人共用，也不會被保留。</div>
-          </div>
+          </details>
         </div>
       </div>
     </section>
@@ -1089,11 +1097,6 @@
 
     <script src="/assets/quick-fade.js?v=20261001a" defer></script>
     <script>
-      // FAQ toggle
-      document.querySelectorAll('.faq-q').forEach(q => {
-        q.addEventListener('click', () => q.parentElement.classList.toggle('open'));
-      });
-
       // Scroll reveal
       const observer = new IntersectionObserver((entries) => {
         entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); } });

@@ -947,17 +947,37 @@ body.js-ready .ssr-featured {
 
 /* Detail modal */
 
+/* 原生 <dialog>（showModal）：歸零瀏覽器預設樣式，外觀照舊由內層 backdrop／dialog 負責 */
 .detail-modal {
   position: fixed;
   inset: 0;
   z-index: 260;
-  display: grid;
   place-items: center;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
   padding: 28px;
+  background: transparent;
+  color: inherit;
 }
 
-.detail-modal[hidden] {
-  display: none !important;
+/* display 只能掛在 [open]，否則會蓋掉 dialog 關閉時的 display:none */
+.detail-modal[open] {
+  display: grid;
+}
+
+/* 指南 prevent-page-scroll-under-modal-dialog：擋背景捲動；不支援的瀏覽器（iOS／LINE 等）由 site.js needsBodyScrollLock() 補 body 鎖 */
+.detail-modal:modal {
+  overscroll-behavior: contain;
+}
+
+.detail-modal::backdrop {
+  background: transparent;
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 .detail-modal-backdrop {
@@ -1922,7 +1942,8 @@ body:has(.lightbox:not([hidden])) .fab-line {
   transition: transform 180ms ease, box-shadow 180ms ease;
 }
 
-.chapter-lineup .chapter-card:hover {
+.chapter-lineup .chapter-card:hover,
+.chapter-lineup .chapter-item:hover > .chapter-card {
   transform: translateY(-3px);
   box-shadow: 0 20px 40px rgba(34, 35, 34, 0.16);
 }
@@ -1933,8 +1954,29 @@ body:has(.lightbox:not([hidden])) .fab-line {
   transition: transform 400ms ease;
 }
 
-.chapter-lineup .chapter-card:hover img {
+.chapter-lineup .chapter-card:hover img,
+.chapter-lineup .chapter-item:hover > .chapter-card img {
   transform: scale(1.04);
+}
+
+/* 有獎項徽章的卡片：徽章是獨立連結，不巢狀在卡片 <a> 裡。
+   外框接手定位與分欄（break-inside／間距），hover 時徽章跟卡片一起上浮 3px，外觀同修前 */
+.chapter-item {
+  position: relative;
+  break-inside: avoid;
+  margin-bottom: 6px;
+}
+
+.chapter-item > .chapter-card {
+  margin-bottom: 0;
+}
+
+.chapter-item > .award-badge {
+  transition: transform 0.18s ease, box-shadow 0.18s ease, translate 180ms ease;
+}
+
+.chapter-lineup .chapter-item:hover > .award-badge {
+  translate: 0 -3px;
 }
 
 /* 底部漸層遮罩＋白字（比照首頁卡片，亮圖上標題可讀）*/
@@ -2026,7 +2068,8 @@ body:has(.lightbox:not([hidden])) .fab-line {
     padding: 4px;
   }
 
-  .chapter-card {
+  .chapter-card,
+  .chapter-item {
     margin-bottom: 4px;
   }
 

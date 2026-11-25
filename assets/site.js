@@ -61,6 +61,8 @@
   var currentDetailMode = 'image';
   var currentDetailImageIndex = 0;
   var detailOpenedFromPage = false;
+  var detailBodyOverflow = null; // 詳情開著時記下的 body overflow 原值；null＝沒上鎖
+  var detailOpener = null; // 從頁面開詳情的卡片／按鈕；關窗後把焦點還給它
   var toast;
 
   // ══════════════════════════════════════════
@@ -151,19 +153,17 @@
     });
   }
 
+  // 換頁用原生 <a>（不再用 button＋JS 換頁）；呼叫端負責不把它巢狀在卡片 <a> 裡
   function buildAwardBadge(award) {
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'award-badge award-badge-' + (award.level || '').toLowerCase();
-    btn.textContent = (award.label || ((award.year || '') + ' ' + award.name + ' ' + award.level)).trim();
-    btn.title = '查看獎項介紹頁';
-    btn.setAttribute('aria-label', btn.textContent + '，點擊查看獎項介紹');
-    btn.addEventListener('click', function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      window.location.href = award.detailUrl || '/muse-2026.html';
-    });
-    return btn;
+    var link = document.createElement('a');
+    link.className = 'award-badge award-badge-' + (award.level || '').toLowerCase();
+    link.textContent = (award.label || ((award.year || '') + ' ' + award.name + ' ' + award.level)).trim();
+    // detailUrl 來自後台：只接受站內路徑或 https，擋 javascript: 之類的網址
+    var url = award.detailUrl || '';
+    link.href = /^(\/(?!\/)|https:\/\/)/.test(url) ? url : '/muse-2026.html';
+    link.title = '查看獎項介紹頁';
+    link.setAttribute('aria-label', link.textContent + '，點擊查看獎項介紹');
+    return link;
   }
 
   // ── Render Category Chapter（章節式相簿：沉浸開場 + 章內拼貼陳列）──
@@ -195,8 +195,7 @@
     open.addEventListener('click', function (e) {
       e.preventDefault();
       hidePopup();
-      detailOpenedFromPage = true;
-      window.location.hash = 'detail/' + hero.id;
+      openDetailFromPage(hero.id, open);
     });
 
     var openImg = document.createElement('img');
@@ -241,9 +240,18 @@
         span.textContent = a.title;
 
         link.appendChild(img);
-        if (a.awards && a.awards.length) link.appendChild(buildAwardBadge(a.awards[0]));
         link.appendChild(span);
-        lineup.appendChild(link);
+        // 獎項徽章是另一個連結，不能巢狀在卡片 <a> 裡：用 .chapter-item 外框把兩個連結並排
+        // （徽章放在卡片後面，Tab 順序與修前相同：先卡片、再徽章）
+        if (a.awards && a.awards.length) {
+          var item = document.createElement('div');
+          item.className = 'chapter-item';
+          item.appendChild(link);
+          item.appendChild(buildAwardBadge(a.awards[0]));
+          lineup.appendChild(item);
+        } else {
+          lineup.appendChild(link);
+        }
       });
       section.appendChild(lineup);
     }
@@ -523,8 +531,7 @@
     popupPlayBtn.onclick = function (e) {
       e.preventDefault();
       e.stopPropagation();
-      detailOpenedFromPage = true;
-      window.location.hash = 'detail/' + article.id;
+      openDetailFromPage(article.id, popupCard); // 預覽框開窗後會收起，焦點還給被預覽的卡片
     };
 
     // 🔗 Copy link — links to 作品詳情 modal via hash
@@ -632,6 +639,25 @@
 
   // ── Detail Modal ──
 
+  // 頁面上的卡片／按鈕開詳情：push 一筆 #detail/ 歷史（關窗時 history.back() 退掉），並記下開窗元素。
+  // WebKit（iPhone／LINE）點連結不會取得焦點，原生 dialog 關窗時還不回卡片，所以自己記。
+  function openDetailFromPage(id, opener) {
+    detailOpenedFromPage = true;
+    detailOpener = opener || null;
+    window.location.hash = 'detail/' + id;
+  }
+
+  // 影片框換 src 一律換一個新的 iframe 節點：重設既有 iframe 的 src 會在瀏覽器歷史多一筆，
+  // 關窗時 history.back() 只退掉 iframe 那筆，#detail/ 清不掉、同一張卡再點也打不開（WebKit 每次都會）。
+  // 新節點插入時的第一次載入不會產生歷史紀錄；src 沒變就不動。
+  function setStageVideoSrc(src) {
+    if ((detailStageVideo.getAttribute('src') || '') === src) return;
+    var fresh = detailStageVideo.cloneNode(false);
+    fresh.setAttribute('src', src);
+    detailStageVideo.replaceWith(fresh);
+    detailStageVideo = fresh;
+  }
+
   function setDetailMedia(mode, imageIndex) {
     var images;
 
@@ -646,14 +672,14 @@
 
     if (mode === 'video' && currentDetailArticle.videoId) {
       detailStageImage.hidden = true;
+      setStageVideoSrc('https://www.youtube.com/embed/' + currentDetailArticle.videoId +
+        '?autoplay=1&mute=1&rel=0&modestbranding=1&playsinline=1');
       detailStageVideo.hidden = false;
-      detailStageVideo.src = 'https://www.youtube.com/embed/' + currentDetailArticle.videoId +
-        '?autoplay=1&mute=1&rel=0&modestbranding=1&playsinline=1';
       detailMediaStatus.textContent = '正在播放影片';
     } else {
       currentDetailImageIndex = Math.max(0, Math.min(currentDetailImageIndex, images.length - 1));
       detailStageVideo.hidden = true;
-      detailStageVideo.src = '';
+      setStageVideoSrc('');
       detailStageImage.hidden = false;
       detailStageImage.src = images[currentDetailImageIndex];
       detailStageImage.alt = currentDetailArticle.title + ' ' + (currentDetailImageIndex + 1);
@@ -676,8 +702,13 @@
   function updateDetailGalleryArrows() {
     if (!detailGalleryPrev || !detailGalleryNext || !currentDetailArticle) return;
     var images = currentDetailArticle.images || [];
+    // 停用前先記下焦點：Chrome 停用按鈕當下就把焦點丟到 body
+    var focused = document.activeElement;
     detailGalleryPrev.disabled = currentDetailImageIndex <= 0;
     detailGalleryNext.disabled = currentDetailImageIndex >= images.length - 1;
+    // 有焦點的箭頭被停用時，焦點改移到另一顆箭頭（carousel 指南）
+    if (detailGalleryPrev.disabled && focused === detailGalleryPrev) detailGalleryNext.focus();
+    if (detailGalleryNext.disabled && focused === detailGalleryNext) detailGalleryPrev.focus();
   }
 
   function scrollThumbIntoView(index) {
@@ -710,6 +741,20 @@
     detailThumbs.scrollLeft = 0;
   }
 
+  // 指南 prevent-page-scroll-under-modal-dialog：overscroll-behavior 用在不會捲動的容器上，
+  // 只有 Chrome／Edge 144+、Firefox 150+ 支援，而且無法用 @supports 偵測（指南 Fallback Strategies），
+  // 所以看 UA 版本。iOS／iPadOS 上所有瀏覽器（含 LINE、Chrome iOS）都是 WebKit，一律當不支援。
+  // 判斷不出來也當不支援，保留 body 鎖，確保 iPhone 與 LINE 不退步。
+  function needsBodyScrollLock() {
+    var ua = navigator.userAgent;
+    if (/iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return true;
+    var chromium = ua.match(/(?:Chrome|Chromium|Edg)\/(\d+)/);
+    if (chromium) return Number(chromium[1]) < 144;
+    var firefox = ua.match(/Firefox\/(\d+)/);
+    if (firefox) return Number(firefox[1]) < 150;
+    return true;
+  }
+
   function openDetailModal(article) {
     if (!article || !detailModal) return;
 
@@ -730,30 +775,49 @@
     }
     setDetailMedia(article.videoId ? 'video' : 'image', 0);
 
-    detailModal.hidden = false;
+    // 原生 modal：瀏覽器負責焦點移入／鎖在框內／關閉後還給原卡片、背景 inert、Esc
+    if (!detailModal.open) {
+      // 只在「關→開」上鎖一次；已開著再換作品不重記原值，避免關窗還原成 hidden
+      if (needsBodyScrollLock()) {
+        detailBodyOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+      }
+      detailModal.showModal();
+    }
     // Must update arrows AFTER modal is visible (hidden elements have 0 dimensions)
     requestAnimationFrame(updateDetailGalleryArrows);
-    document.body.style.overflow = 'hidden';
     hidePopup();
     stopVideoPreview();
   }
 
   function closeDetailModal() {
-    if (!detailModal) return;
-    detailModal.hidden = true;
-    detailStageVideo.src = '';
-    document.body.style.overflow = '';
+    if (detailModal && detailModal.open) detailModal.close();
+  }
+
+  // 關閉按鈕、背景、Esc、返回鍵都走 close 事件收尾（可重入：已清過 hash 就不再動 history）
+  function onDetailModalClose() {
+    if (detailBodyOverflow !== null) {
+      document.body.style.overflow = detailBodyOverflow;
+      detailBodyOverflow = null;
+    }
+    setStageVideoSrc('');
     currentDetailArticle = null;
     currentDetailMode = 'image';
+    if (/^#detail\//.test(window.location.hash)) {
+      if (detailOpenedFromPage) {
+        history.back();
+      } else {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+    }
+    // 旗標用一次就清：之後的深連結／上一頁、下一頁開的詳情，關窗改用 replaceState 清 hash
+    detailOpenedFromPage = false;
+    if (detailOpener && detailOpener.isConnected) detailOpener.focus({ preventScroll: true });
+    detailOpener = null;
   }
 
   function requestCloseDetailModal() {
-    if (detailOpenedFromPage && /^#detail\//.test(window.location.hash)) {
-      history.back();
-    } else {
-      history.replaceState(null, '', window.location.pathname + window.location.search);
-      closeDetailModal();
-    }
+    closeDetailModal();
   }
 
   // ══════════════════════════════════════════
@@ -844,8 +908,7 @@
           var articleId = card.getAttribute('data-article-id');
           var article = articleMap[articleId];
           if (article) {
-            detailOpenedFromPage = true;
-            window.location.hash = 'detail/' + article.id;
+            openDetailFromPage(article.id, card);
           }
           return;
         }
@@ -999,16 +1062,17 @@
     allCards = Array.from(document.querySelectorAll('.poster-card, .landscape-card, .chapter-card'));
 
     allCards.forEach(function (card) {
-      card.addEventListener('mouseenter', function () { onCardEnter(card); });
-      card.addEventListener('mouseleave', function () { onCardLeave(card); });
+      // 有獎項徽章的卡片包在 .chapter-item 裡：hover 綁外框，滑到徽章上預覽不中斷（同修前徽章在卡片內）
+      var hoverTarget = card.closest('.chapter-item') || card;
+      hoverTarget.addEventListener('mouseenter', function () { onCardEnter(card); });
+      hoverTarget.addEventListener('mouseleave', function () { onCardLeave(card); });
       card.addEventListener('click', function (e) {
         e.preventDefault();
         var articleId = card.getAttribute('data-article-id');
         var article = articleMap[articleId];
         if (article) {
           hidePopup();
-          detailOpenedFromPage = true;
-          window.location.hash = 'detail/' + article.id;
+          openDetailFromPage(article.id, card);
         }
       });
     });
@@ -1069,6 +1133,7 @@
     lightbox.addEventListener('click', function (e) {
       if (e.target === lightbox) closeLightbox();
     });
+    detailModal.addEventListener('close', onDetailModalClose);
     detailModal.querySelector('.detail-modal-close').addEventListener('click', requestCloseDetailModal);
     detailModal.querySelector('.detail-modal-backdrop').addEventListener('click', requestCloseDetailModal);
     detailVideoToggle.addEventListener('click', function () {
@@ -1124,12 +1189,12 @@
 
     // Keyboard: Esc close, arrows navigate
     document.addEventListener('keydown', function (e) {
+      // 作品詳情是原生 <dialog>，Esc 由瀏覽器關閉並觸發 close 事件，這裡不再處理
       if (e.key === 'Escape') {
         if (!lightbox.hidden) { closeLightbox(); return; }
-        if (!detailModal.hidden) { requestCloseDetailModal(); return; }
       }
       // Detail modal arrow navigation (image mode)
-      if (!detailModal.hidden && currentDetailMode === 'image') {
+      if (detailModal.open && currentDetailMode === 'image') {
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           e.preventDefault();
           var imgs = currentDetailArticle && currentDetailArticle.images;
@@ -1187,7 +1252,7 @@
     var m = window.location.hash.match(/^#detail\/(.+)$/);
     if (m && articleMap[m[1]]) {
       openDetailModal(articleMap[m[1]]);
-    } else if (detailModal && !detailModal.hidden) {
+    } else {
       closeDetailModal();
     }
   }

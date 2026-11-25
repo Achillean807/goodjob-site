@@ -168,6 +168,36 @@ MAX_UPLOAD_WIDTH = int(os.environ.get("GOODJOB_MAX_UPLOAD_WIDTH", "3000"))
 THUMB_WIDTH = int(os.environ.get("GOODJOB_THUMB_WIDTH", "400"))
 THUMB_QUALITY = int(os.environ.get("GOODJOB_THUMB_QUALITY", "75"))
 
+# CSP 只做 Report-Only：違規只在瀏覽器 console 回報，不擋任何東西（2026-11-25 第 2 輪）。
+# 白名單＝公開頁 grep＋Playwright 實測用到的來源；追蹤碼載入後才打的端點（GA collect、Pixel /tr、
+# Clarity collect、CF beacon）依各家文件列入，本機未實測。SITE_URL：sort-hat 用絕對網址載圖。
+# 頁面 inline script 很多，暫用 'unsafe-inline'。下一步照指南 security §3.2 改 nonce／hash＋
+# 'strict-dynamic'，Trusted Types 違規清完後再轉強制版。後台與提案頁未盤點，不送（見 end_headers）。
+CSP_REPORT_ONLY = "; ".join([
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' 'report-sample' https://*.googletagmanager.com"
+    " https://connect.facebook.net https://*.clarity.ms https://d.line-scdn.net"
+    " https://static.cloudflareinsights.com https://www.youtube.com"
+    " https://aeo.washinmura.jp https://aeo.idaeo.ai",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    f"img-src 'self' data: {CDN_DOMAIN} {SITE_URL} https://i.ytimg.com"
+    " https://*.google-analytics.com https://*.googletagmanager.com https://*.g.doubleclick.net"
+    " https://*.google.com https://*.google.com.tw https://www.facebook.com"
+    " https://*.clarity.ms https://c.bing.com https://tr.line.me",
+    f"media-src 'self' {CDN_DOMAIN}",
+    "connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com"
+    " https://*.googletagmanager.com https://*.g.doubleclick.net https://*.google.com"
+    " https://*.google.com.tw https://www.facebook.com https://connect.facebook.net"
+    " https://*.clarity.ms https://c.bing.com https://tr.line.me https://d.line-scdn.net"
+    " https://cloudflareinsights.com https://aeo.washinmura.jp https://aeo.idaeo.ai",
+    "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "require-trusted-types-for 'script'",
+])
+
 # /api/works-search 的 server-to-server 驗證金鑰（給村花官網 HelpDesk AI 客服
 # 呼叫用）。未設定時端點直接放行——反正 /api/articles 本來就整表公開。
 WORKS_SEARCH_KEY = os.environ.get("GOODJOB_WORKS_SEARCH_KEY", "").strip()
@@ -1380,9 +1410,13 @@ def _render_works_itemlist_jsonld(articles):
         "itemListOrder": "https://schema.org/ItemListOrderAscending",
         "itemListElement": items,
     }
-    # 標題含 "</" 會讓瀏覽器提早關掉 <script>；\/ 是合法 JSON escape，解析端無感。
-    payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    return '<script type="application/ld+json">{}</script>\n'.format(payload)
+    return '<script type="application/ld+json">{}</script>\n'.format(_jsonld_dumps(data))
+
+
+def _jsonld_dumps(data):
+    """JSON-LD 放進 <script> 前把 < 一律轉成 \\u003c：標題含 "</script>" 也關不掉 script，
+    JSON.parse 後還原成原字串。全站 JSON-LD 共用這一支，不要再各自 replace。"""
+    return json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
 
 
 def _load_accounts():
@@ -2013,6 +2047,16 @@ class MurayamaHandler(SimpleHTTPRequestHandler):
     # Override server_version for log output
     server_version = "MurayamaServer/1.0"
 
+    # nosniff 的前提：.js／.css 的 Content-Type 不能看主機 MIME 表（Windows 本機 .webp 會回
+    # application/octet-stream）。值＝正式站 2026-11-25 curl 實測值，正式站行為不變。
+    extensions_map = {
+        **SimpleHTTPRequestHandler.extensions_map,
+        ".js": "text/javascript",
+        ".css": "text/css",
+        ".webp": "image/webp",
+        ".woff2": "font/woff2",
+    }
+
     # ------------------------------------------------------------------
     # Routing helpers
     # ------------------------------------------------------------------
@@ -2091,6 +2135,12 @@ class MurayamaHandler(SimpleHTTPRequestHandler):
     # ------------------------------------------------------------------
 
     def end_headers(self):
+        # 不會擋功能的安全標頭（指南 security 的 companion policies），全站都送。
+        # HSTS、X-Frame-Options、Permissions-Policy 刻意不加：可能擋功能或難以撤回。
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        if not (self._is_quote_path() or self._is_admin_path()):
+            self.send_header("Content-Security-Policy-Report-Only", CSP_REPORT_ONLY)
         if self._is_quote_path():
             self.send_header(
                 "X-Robots-Tag",
@@ -3622,7 +3672,7 @@ class MurayamaHandler(SimpleHTTPRequestHandler):
             works_desc_html = ""
         else:
             case_blocks_html = ""
-            works_desc_html = f'<p class="works-desc">{description}</p>'
+            works_desc_html = f'<p class="works-desc">{_esc(description)}</p>'
 
         if pillar_info:
             pillar_url, pillar_label = pillar_info
@@ -3655,8 +3705,8 @@ class MurayamaHandler(SimpleHTTPRequestHandler):
         # SSR 取消 20 張上限：原本切片會讓 Google 只索引前 20 張圖，
         # 單篇圖數上限 38 張，多出的 <img> tag 僅數 KB，體積可接受。（2026-09-14）
         for i, img in enumerate(images, 1):
-            escaped = img.replace('"', '&quot;')
-            alt = f"{title} {img_alt_suffix} {i}"
+            escaped = _esc(img)
+            alt = f"{_esc(title)} {img_alt_suffix} {i}"
             gallery_html += f'<img src="{escaped}" alt="{alt}" loading="lazy">\n'
         # 舊版精彩花絮區塊：空白與換行和原模板逐字相同（非分段作品輸出不得改變）
         gallery_section_html = (
@@ -3875,8 +3925,8 @@ class MurayamaHandler(SimpleHTTPRequestHandler):
         updated_at = article.get("updatedAt")
         if updated_at:
             jsonld["dateModified"] = updated_at
-        import json as _json
-        jsonld_str = _json.dumps(jsonld, ensure_ascii=False)
+        # 標題含 "</script>" 會提早關掉 <script>：統一走 _jsonld_dumps（< 轉 \u003c）
+        jsonld_str = _jsonld_dumps(jsonld)
         breadcrumb_items = [
             {"@type": "ListItem", "position": 1, "name": "村山良作", "item": f"{site_url}/"}
         ]
@@ -3907,10 +3957,13 @@ class MurayamaHandler(SimpleHTTPRequestHandler):
             "@type": "BreadcrumbList",
             "itemListElement": breadcrumb_items,
         }
-        breadcrumb_jsonld_str = _json.dumps(breadcrumb_jsonld, ensure_ascii=False)
-        faq_jsonld_str = _json.dumps(faq_jsonld, ensure_ascii=False)
+        breadcrumb_jsonld_str = _jsonld_dumps(breadcrumb_jsonld)
+        faq_jsonld_str = _jsonld_dumps(faq_jsonld)
+        # 進 HTML 的後台欄位一律跳脫；JSON-LD 與已 _esc 的地方仍用原值，避免重複跳脫
+        title_h, meta_desc_h, hero_h = _esc(title), _esc(meta_desc), _esc(hero)
+        og_image_h, page_url_h = _esc(og_image), _esc(page_url)
 
-        css_v = "20261102a"
+        css_v = "20261125b"
         # 2026-09-11 Meta pixel：用一般字串存放，下面 f-string 只插 {meta_pixel}，不必逐個 escape 大括號
         meta_pixel = '''<!-- Meta Pixel（村山良作，2026-09-11 加裝） -->
 <script>
@@ -3934,19 +3987,19 @@ class MurayamaHandler(SimpleHTTPRequestHandler):
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{title}｜村山良作 GOODJOB DESIGN</title>
-  <meta name="description" content="{meta_desc}">
+  <title>{title_h}｜村山良作 GOODJOB DESIGN</title>
+  <meta name="description" content="{meta_desc_h}">
   <meta property="og:type" content="article">
-  <meta property="og:title" content="{title}｜村山良作">
-  <meta property="og:description" content="{meta_desc}">
-  <meta property="og:image" content="{og_image}">
-  <meta property="og:url" content="{page_url}">
+  <meta property="og:title" content="{title_h}｜村山良作">
+  <meta property="og:description" content="{meta_desc_h}">
+  <meta property="og:image" content="{og_image_h}">
+  <meta property="og:url" content="{page_url_h}">
   <meta property="og:site_name" content="村山良作 GOODJOB DESIGN">{og_video_html}
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="{title}｜村山良作">
-  <meta name="twitter:description" content="{meta_desc}">
-  <meta name="twitter:image" content="{og_image}">
-  <link rel="canonical" href="{page_url}">
+  <meta name="twitter:title" content="{title_h}｜村山良作">
+  <meta name="twitter:description" content="{meta_desc_h}">
+  <meta name="twitter:image" content="{og_image_h}">
+  <link rel="canonical" href="{page_url_h}">
   <link rel="icon" type="image/png" sizes="512x512" href="/assets/images/favicon-512.png">
   <link rel="icon" type="image/png" sizes="256x256" href="/assets/images/favicon-256.png">
   <link rel="icon" type="image/png" sizes="128x128" href="/assets/images/favicon-128.png">
@@ -4112,11 +4165,11 @@ class MurayamaHandler(SimpleHTTPRequestHandler):
 
   <main class="works-page">
     <a href="/#works" class="works-back">← 所有作品</a>
-    <img class="works-hero" src="{hero}" alt="{title} {cat_label} 活動佈置 村山良作">
+    <img class="works-hero" src="{hero_h}" alt="{title_h} {cat_label} 活動佈置 村山良作" fetchpriority="high">
     <div class="works-meta">
       <span class="works-tag">{cat_label}</span>
     </div>
-    <h1 class="works-title">{title}</h1>
+    <h1 class="works-title">{title_h}</h1>
     {works_desc_html}
     {case_blocks_html}
     {video_html}

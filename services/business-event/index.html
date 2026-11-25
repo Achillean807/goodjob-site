@@ -28,7 +28,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=optional" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/site.css?v=20261102a" />
+  <link rel="stylesheet" href="/assets/site.css?v=20261125b" />
   <link rel="stylesheet" href="/services/services.css?v=20260724a" />
   <style>
     /* 代表案例：美福卡標題字級縮 6%，桌機一行放得下，不讓「置」單字落行（2026-11-19） */
@@ -514,9 +514,16 @@
           if (!grid) return;
           arts.forEach(function (a) {
             var card = document.createElement('a');
+            var img = document.createElement('img');
+            var h3 = document.createElement('h3');
             card.className = 'case-card';
             card.href = '/works/' + a.id;
-            card.innerHTML = '<img src="' + a.heroImage + '" alt="' + a.title + '" loading="lazy"/><h3>' + a.title + '</h3>';
+            // 標題來自後台，用 textContent／屬性設定，不拼 innerHTML（避免 XSS）
+            img.src = a.heroImage;
+            img.alt = a.title;
+            img.loading = 'lazy';
+            h3.textContent = a.title;
+            card.append(img, h3);
             grid.appendChild(card);
           });
         })
