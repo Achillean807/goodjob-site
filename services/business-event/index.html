@@ -133,59 +133,65 @@
     "@type": "ItemList",
     "name": "活動佈置公司代表案例",
     "itemListOrder": "https://schema.org/ItemListOrderAscending",
-    "numberOfItems": 9,
+    "numberOfItems": 10,
     "itemListElement": [
       {
         "@type": "ListItem",
         "position": 1,
+        "name": "MMT 年會大典丨四元素天賦背板",
+        "url": "https://goodjob.weddingwishlove.com/works/mmt-annual-ceremony-four-elements"
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
         "name": "台北美福大飯店丨星空銀河主題佈置",
         "url": "https://goodjob.weddingwishlove.com/works/meifu-blue-planet-galaxy-decor"
       },
       {
         "@type": "ListItem",
-        "position": 2,
+        "position": 3,
         "name": "Joey 40 生日派對丨黑金奢華佈置",
         "url": "https://goodjob.weddingwishlove.com/works/joey-40-golden-hour-birthday-party"
       },
       {
         "@type": "ListItem",
-        "position": 3,
+        "position": 4,
         "name": "G-Dragon 台北演唱會丨應援佈置",
         "url": "https://goodjob.weddingwishlove.com/works/gd-home-sweet-home"
       },
       {
         "@type": "ListItem",
-        "position": 4,
+        "position": 5,
         "name": "成美文化園昆蟲展丨園區佈置",
         "url": "https://goodjob.weddingwishlove.com/works/chengmei-insect-exhibition"
       },
       {
         "@type": "ListItem",
-        "position": 5,
+        "position": 6,
         "name": "CXO 女創俱樂部 品牌活動佈置",
         "url": "https://goodjob.weddingwishlove.com/works/cxo-female-founders-club"
       },
       {
         "@type": "ListItem",
-        "position": 6,
+        "position": 7,
         "name": "南港瓶蓋工廠「永續美學」品牌活動佈置",
         "url": "https://goodjob.weddingwishlove.com/works/factory-brand-event"
       },
       {
         "@type": "ListItem",
-        "position": 7,
+        "position": 8,
         "name": "華歌爾 2024 週年慶新品發表會活動佈置",
         "url": "https://goodjob.weddingwishlove.com/works/wacoal-2024-anniversary"
       },
       {
         "@type": "ListItem",
-        "position": 8,
+        "position": 9,
         "name": "中研院 會議會場佈置",
         "url": "https://goodjob.weddingwishlove.com/works/academia-sinica-conference-venue"
       },
       {
         "@type": "ListItem",
-        "position": 9,
+        "position": 10,
         "name": "曾師傅手工麻糬 新光三越快閃活動佈置",
         "url": "https://goodjob.weddingwishlove.com/works/chef-popup"
       }
@@ -398,6 +404,10 @@
     <section class="pillar-featured">
       <h2>代表案例</h2>
       <div class="featured-grid">
+        <a class="case-card" href="/works/mmt-annual-ceremony-four-elements">
+          <img src="https://goodjob-img.weddingwishlove.com/works/mmt-annual-ceremony-four-elements/mmt-annual-ceremony-four-elements-1.webp" alt="圓形主背板居中，左側是風與土，右側是火與水，四塊板子各依屬性做成不同造型" loading="lazy" />
+          <h3>MMT 年會大典丨四元素天賦背板</h3>
+        </a>
         <a class="case-card" href="/works/meifu-blue-planet-galaxy-decor">
           <img src="https://goodjob-img.weddingwishlove.com/works/meifu-blue-planet-galaxy-decor/meifu-blue-planet-galaxy-decor-1.webp" alt="半圓弧形星空背板與上方水晶吊燈，兩側金枝白色光球燈與藍白花藝，前方鏡面地坪" loading="lazy" />
           <h3 class="case-title-tight">台北美福大飯店丨星空銀河主題佈置</h3>
@@ -504,7 +514,7 @@
     (function () {
       'use strict';
       var slug = 'business';
-      var featuredIds = ['meifu-blue-planet-galaxy-decor', 'joey-40-golden-hour-birthday-party', 'gd-home-sweet-home', 'chengmei-insect-exhibition', 'cxo-female-founders-club', 'factory-brand-event', 'wacoal-2024-anniversary', 'chef-popup'];
+      var featuredIds = ['mmt-annual-ceremony-four-elements', 'meifu-blue-planet-galaxy-decor', 'joey-40-golden-hour-birthday-party', 'gd-home-sweet-home', 'chengmei-insect-exhibition', 'cxo-female-founders-club', 'factory-brand-event', 'wacoal-2024-anniversary', 'chef-popup'];
       fetch('/api/articles')
         .then(function (r) { return r.json(); })
         .then(function (data) {
