@@ -644,6 +644,13 @@ def _meta_summary(text, limit=160):
 
 _SECTION_HEAD_RE = re.compile(r"^【([^】]+)】(.*)$")
 
+# 作品文案是純文字；只把已跳脫文字裡的 https 網址轉成連結（ponytail: 不支援含 & 的網址，需要再擴充）
+_URL_RE = re.compile(r"https://[A-Za-z0-9._~%/?=#-]*[A-Za-z0-9_~%/=#-]")
+
+
+def _link_urls(escaped):
+    return _URL_RE.sub(lambda m: f'<a href="{m.group(0)}" target="_blank" rel="noopener">{m.group(0)}</a>', escaped)
+
 
 def _plan_work_sections(description, sections, n_images):
     """作品頁分段配圖（case_blocks.sections，2026-11-02）。
@@ -3672,7 +3679,7 @@ class MurayamaHandler(SimpleHTTPRequestHandler):
             works_desc_html = ""
         else:
             case_blocks_html = ""
-            works_desc_html = f'<p class="works-desc">{_esc(description)}</p>'
+            works_desc_html = f'<p class="works-desc">{_link_urls(_esc(description))}</p>'
 
         if pillar_info:
             pillar_url, pillar_label = pillar_info
@@ -3731,10 +3738,10 @@ class MurayamaHandler(SimpleHTTPRequestHandler):
                     for i in idxs)
                 return f'<div class="{cls}">{tags}</div>' if idxs else ""
 
-            sec_html = [f'<p class="works-desc">{_esc(intro)}</p>'] if intro else []
+            sec_html = [f'<p class="works-desc">{_link_urls(_esc(intro))}</p>'] if intro else []
             for label, rest, body, idxs, wide in parts:
                 rest_html = f'<span>{_esc(rest)}</span>' if rest else ""
-                body_html = f'<p class="works-desc">{_esc(body)}</p>' if body else ""
+                body_html = f'<p class="works-desc">{_link_urls(_esc(body))}</p>' if body else ""
                 sec_html.append(
                     '<section class="works-part">'
                     f'<h2 class="works-section-title"><span class="works-part-label">{_esc(label)}</span>{rest_html}</h2>'
@@ -4072,6 +4079,7 @@ class MurayamaHandler(SimpleHTTPRequestHandler):
     /* 分段配圖（case_blocks.sections）：段落標題、內文、照片緊貼，不留大片空白 */
     .works-part {{ margin: 0 0 48px; }}
     .works-part .works-desc {{ margin: 0; }}
+    .works-desc a {{ color: var(--point); text-decoration: underline; text-underline-offset: 3px; }}
     .works-part .works-gallery {{ margin-top: 16px; }}
     .works-gallery--wide {{ grid-template-columns: 1fr; }}
     .works-gallery--wide img {{ aspect-ratio: auto; height: auto; }}
