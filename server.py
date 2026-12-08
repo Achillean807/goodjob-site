@@ -4106,7 +4106,7 @@ class MurayamaHandler(SimpleHTTPRequestHandler):
     .works-related {{ margin: 48px 0 0; }}
     .works-related-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px 12px; }}
     .works-related-card {{ display: block; text-decoration: none; color: var(--ink); }}
-    .works-related-card img {{ width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 4px; display: block; background: var(--salt); }}
+    .works-related-card img {{ width: 100%; height: auto; aspect-ratio: 4/3; object-fit: cover; border-radius: 4px; display: block; background: var(--salt); }}
     .works-related-card span {{ display: block; margin-top: 8px; font-size: .9rem; line-height: 1.5; font-weight: 700; }}
     .works-related-card:hover span {{ color: var(--point); }}
     .works-pillar {{ margin: 40px 0 0; padding: 20px 24px; border-left: 3px solid var(--point); background: var(--salt); }}
