@@ -1276,3 +1276,95 @@
     }
   });
 })();
+
+// ── GA4 精選作品停留時間（2026-12-08）──
+// featured_view_time：精選卡片在視窗內可見 ≥50% 的累計秒數；detail_view_time：詳情彈窗開啟秒數。
+// 分頁隱藏／離開頁面時結算；單次上限避免掛機灌水。GA4 需把 work_id 登記為事件層級自訂維度。
+(function () {
+  'use strict';
+  function send(name, id, ms, cap) {
+    var sec = Math.min(Math.round(ms / 1000), cap);
+    if (sec < 1 || !id || !window.gtag) return;
+    gtag('event', name, { work_id: id, seconds: sec, page_path: location.pathname, transport_type: 'beacon' });
+  }
+  var FEATURED_CAP = 60, DETAIL_CAP = 180;
+  var cards = new Map(); // el -> { id, since, total }
+
+  function flushCard(st) {
+    if (st.since) { st.total += Date.now() - st.since; st.since = 0; }
+    send('featured_view_time', st.id, st.total, FEATURED_CAP);
+    st.total = 0;
+  }
+  var io = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) {
+      var st = cards.get(en.target);
+      if (!st) return;
+      if (en.isIntersecting && en.intersectionRatio >= 0.5) {
+        if (!st.since && !document.hidden) st.since = Date.now();
+      } else if (st.since || st.total) {
+        flushCard(st);
+      }
+    });
+  }, { threshold: [0, 0.5] }) : null;
+
+  function watchRail(rail) {
+    function scan() {
+      cards.forEach(function (st, el) { if (!el.isConnected) cards.delete(el); });
+      rail.querySelectorAll('a.poster-card[data-article-id]').forEach(function (el) {
+        if (cards.has(el)) return;
+        cards.set(el, { id: el.getAttribute('data-article-id'), since: 0, total: 0 });
+        io.observe(el);
+      });
+    }
+    scan();
+    new MutationObserver(scan).observe(rail, { childList: true });
+  }
+
+  // 詳情彈窗
+  var dlgSince = 0, dlgId = '';
+  function dlgEnd() {
+    if (dlgSince) send('detail_view_time', dlgId, Date.now() - dlgSince, DETAIL_CAP);
+    dlgSince = 0;
+  }
+  function watchDialog(dlg) {
+    new MutationObserver(function () {
+      if (dlg.open && !dlgSince) {
+        dlgSince = Date.now();
+        dlgId = '';
+        // hash（#detail/{id}）可能晚一拍才寫入
+        requestAnimationFrame(function () {
+          var m = /^#detail\/(.+)$/.exec(location.hash);
+          dlgId = m ? decodeURIComponent(m[1]) : '';
+        });
+      } else if (!dlg.open) {
+        dlgEnd();
+      }
+    }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
+  }
+
+  function flushAll() {
+    cards.forEach(function (st) { if (st.since) { st.total += Date.now() - st.since; st.since = 0; } });
+    cards.forEach(function (st) { if (st.total) { send('featured_view_time', st.id, st.total, FEATURED_CAP); st.total = 0; } });
+    dlgEnd();
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { flushAll(); return; }
+    // 回到分頁：仍在視窗內的卡片重新計時
+    if (io) cards.forEach(function (st, el) {
+      var r = el.getBoundingClientRect(), h = window.innerHeight, w = window.innerWidth;
+      var vis = Math.max(0, Math.min(r.bottom, h) - Math.max(r.top, 0)) * Math.max(0, Math.min(r.right, w) - Math.max(r.left, 0));
+      if (r.width * r.height && vis / (r.width * r.height) >= 0.5) st.since = Date.now();
+    });
+    var dlg = document.getElementById('detail-modal');
+    if (dlg && dlg.open && !dlgSince) dlgSince = Date.now();
+  });
+  window.addEventListener('pagehide', flushAll);
+
+  function init() {
+    var rail = document.querySelector('.top10-rail');
+    if (rail && io) watchRail(rail);
+    var dlg = document.getElementById('detail-modal');
+    if (dlg) watchDialog(dlg);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
